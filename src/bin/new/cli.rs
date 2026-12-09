@@ -1,32 +1,26 @@
-pub struct Config{
-    pub project_name: String,
-    pub project_type: ProjectType,
-}
+use cargo_newcpp::TestScaffold;
+use clap::Parser;
+use std::path::PathBuf;
 
-#[derive(Debug, PartialEq)]
-pub enum ProjectType{
-    Lib,
-    Exe
-}
+#[derive(Parser)]
+#[command(bin_name = "cargo newcpp", version, about = "Create a C++ project")]
+pub struct Cli {
+    /// Path to a new project directory
+    pub destination: PathBuf,
 
-// total hack way to do this
-pub fn parse_args() -> Config {
-    let args: Vec<String> = std::env::args().collect();
+    /// Generate a library instead of an executable
+    #[arg(long)]
+    pub lib: bool,
 
-    let mut proj_type = ProjectType::Exe;
-    let islib = args.get(3).is_some_and(|v| v == "--lib" );
-    if islib{ 
-        println!("building new lib");
-        proj_type = ProjectType::Lib;
-    }
-    if args.len() < 3 {
-        println!("Invalid args.\n\tUsage: cargo newcpp <your_project_name> [--lib ]");
-        std::process::exit(1);
-    }
+    /// Generate a C ABI shim with C and Rust examples
+    #[arg(long, conflicts_with_all = ["lib", "tests", "gtest"])]
+    pub ffi: bool,
 
-    Config { 
-        project_name:  args[2].to_owned(),
-        project_type: proj_type
+    /// Include an example test suite
+    #[arg(long, value_enum, conflicts_with = "gtest")]
+    pub tests: Option<TestScaffold>,
 
-    }
+    /// Shortcut for --tests gtest
+    #[arg(long)]
+    pub gtest: bool,
 }

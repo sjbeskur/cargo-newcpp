@@ -2,6 +2,25 @@
 Changelog
 =========
 
+Unreleased
+==========
+- Add ``--tests smoke`` for offline CTest checks and ``--tests catch2`` for
+  Catch2 unit tests in generated executables and static libraries.
+- Accept ``--tests gtest`` alongside the existing ``--gtest`` shortcut.
+- Add ``cargo testcpp`` to run CTest for debug or release builds. The
+  ``cargo gtest`` command also runs the same workflow.
+- Add ``--ffi`` to generate a shared C ABI shim, a C smoke test, and a
+  native Linux Rust example with optional bindgen instructions.
+- Add a ``justfile`` for common development tasks, package inspection,
+  and crates.io release commands with ``just publish-dry-run`` and
+  ``just publish``.
+
+Version 0.8.0
+=============
+- Generate dependency-free C++17 executables and static libraries by default. Add GoogleTest with ``--gtest``.
+- Reject existing scaffold destinations and report file and subprocess failures.
+- Restrict cleanup to this project's CMake build directories.
+
 Version 0.7.1
 ===========
 - Updated to 2024 edition

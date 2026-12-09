@@ -1,0 +1,32 @@
+#include "{{prefix}}.h"
+
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    {{prefix}}_counter *counter = NULL;
+    if ({{prefix}}_create(-1, &counter) != {{prefix_upper}}_INVALID_ARGUMENT || counter != NULL) {
+        fputs("A negative initial value should be rejected\n", stderr);
+        {{prefix}}_destroy(counter);
+        return EXIT_FAILURE;
+    }
+
+    if ({{prefix}}_create(10, &counter) != {{prefix_upper}}_OK || counter == NULL) {
+        fputs("Could not create the counter\n", stderr);
+        {{prefix}}_destroy(counter);
+        return EXIT_FAILURE;
+    }
+
+    int32_t value = 0;
+    const int passed =
+        {{prefix}}_add(counter, 5, &value) == {{prefix_upper}}_OK && value == 15 &&
+        {{prefix}}_add(counter, -20, &value) == {{prefix_upper}}_OUT_OF_RANGE && value == 15 &&
+        {{prefix}}_add(counter, 1, &value) == {{prefix_upper}}_OK && value == 16;
+    {{prefix}}_destroy(counter);
+    if (!passed) {
+        fputs("Unexpected counter result or error status\n", stderr);
+        return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
+}

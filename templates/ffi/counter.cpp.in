@@ -1,0 +1,22 @@
+#include "counter.hpp"
+
+#include <limits>
+#include <stdexcept>
+
+namespace example {
+Counter::Counter(std::int32_t initial) : value_(initial) {
+    if (initial < 0) {
+        throw std::invalid_argument("initial value must be nonnegative");
+    }
+}
+
+std::int32_t Counter::add(std::int32_t amount) {
+    const auto next = static_cast<std::int64_t>(value_) + amount;
+    if (next < 0 || next > std::numeric_limits<std::int32_t>::max()) {
+        throw std::out_of_range("counter is out of range");
+    }
+
+    value_ = static_cast<std::int32_t>(next);
+    return value_;
+}
+}

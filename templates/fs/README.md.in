@@ -1,11 +1,78 @@
-# {{project_name}} 
+# {{project_name}}
 
-## TL;DR
+Build with CMake 3.16 or later and a C++17 compiler.
 
-## Prerequisites
+## Build with CMake
 
-## Configuration
+```sh
+cmake -S . -B build
+cmake --build build
+{{#unless is_library}}
+./build/bin/{{project_name}}
+{{/unless}}
+```
+{{#if is_library}}
 
-## Build Instructions
+The static library target is `{{project_name}}_lib`. To use it from another
+target in the same CMake project, link against it with
+`target_link_libraries(my_app PRIVATE {{project_name}}_lib)`.
+{{else}}
 
-## Build Instructions
+For a multi-config generator, build with `cmake --build build --config Debug`
+and run the executable from `build/bin/Debug`.
+{{/if}}
+
+## Build with Cargo
+
+Build with Cargo when cargo-newcpp and Ninja are installed.
+
+```sh
+cargo buildcpp
+{{#unless is_library}}
+./target/debug/bin/{{project_name}}
+{{/unless}}
+```
+
+Use `cargo buildcpp --release` for a build under `target/release`.
+`cargo cleancpp` removes this project's build directories under `target/`.
+{{#if has_tests}}
+
+## Run the tests
+
+{{#if with_gtest}}
+The sample GoogleTest case is in `tests/example_test.cpp`. CMake uses an
+installed GoogleTest package if available or fetches the pinned version.
+{{else if with_catch2}}
+The sample Catch2 case is in `tests/example_test.cpp`. CMake uses an
+installed Catch2 3.x package if available or fetches the pinned version.
+{{else}}
+{{#if is_library}}
+The offline smoke test in `tests/smoke_test.cpp` links against the library
+and checks the result of a function call.
+{{else}}
+The offline smoke test in `tests/check_output.cmake` runs the executable
+and checks its output.
+{{/if}}
+{{/if}}
+
+For a CMake build under `build/`, run CTest from that directory.
+
+```sh
+(cd build && ctest --output-on-failure)
+```
+
+For a build created with `cargo buildcpp`, use the Cargo test command.
+
+```sh
+cargo testcpp
+```
+
+For a multi-config build, pass `-C Debug` to CTest. After
+`cargo buildcpp --release`, run `cargo testcpp --release`.
+{{#if with_gtest}}
+You can also run this suite with `cargo gtest`.
+{{/if}}
+
+To build without tests, configure a separate build directory with
+`cmake -S . -B build-app -DBUILD_TESTING=OFF`.
+{{/if}}

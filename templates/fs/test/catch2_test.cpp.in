@@ -1,0 +1,7 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include "greeting.hpp"
+
+TEST_CASE("Greeting includes the name", "[greeting]") {
+    REQUIRE(greeting("C++") == "Hello, C++!");
+}

@@ -1,60 +1,40 @@
+use cargo_newcpp::command_helper::{BuildProfile, cargo_args, exit_code, run_command};
+use clap::Parser;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, ExitCode};
 
-use cargo_newcpp::command_helper::dump_command;
-use cli::BuildContext;
-mod cli;
+#[derive(Parser)]
+#[command(
+    bin_name = "cargo buildcpp",
+    version,
+    about = "Configure and build a CMake project"
+)]
+struct Cli {
+    #[command(flatten)]
+    profile: BuildProfile,
+}
 
-fn main() {
-
-    let cfg = cli::parse_args();
-    let (target_dir, build_type) = match cfg.context{
-        BuildContext::Debug(d) => (d, "Debug"),
-        BuildContext::Release(r) => (r,"Release"),
-    };
-
-    if !Path::new("./CMakeLists.txt").exists(){
-        let curr_dir = std::env::current_dir().unwrap().to_string_lossy().to_string();
-        println!("error: could not find `CMakeLists.txt` in `{}/CMakeLists.txt` or any parent directory",curr_dir);        
+fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
+    let args = Cli::parse_from(cargo_args("buildcpp"));
+    if !Path::new("CMakeLists.txt").is_file() {
+        return Err("could not find CMakeLists.txt in the current directory".into());
     }
-    run_cmake(&target_dir, build_type);
-    run_ninja(&target_dir);
+
+    let target_dir = args.profile.target_dir();
+    let build_type = args.profile.cmake_build_type();
+    let status = run_command(Command::new("cmake").args([
+        "-S",
+        ".",
+        "-B",
+        target_dir,
+        "-G",
+        "Ninja",
+        &format!("-DCMAKE_BUILD_TYPE={build_type}"),
+    ]))?;
+    if !status.success() {
+        return Ok(exit_code(status));
+    }
+
+    let status = run_command(Command::new("cmake").args(["--build", target_dir]))?;
+    Ok(exit_code(status))
 }
-
-// happy path 
-fn run_cmake(target_dir: &str, build_type: &str){
-    let mut cmd = Command::new("cmake");
-    println!("INFO: creating build tree with default generator (ninja):");
-    println!("  cmake -B {target_dir} -S . -G Ninja -D CMAKE_BUILD_TYPE={build_type}");        
-    cmd.arg("-B")
-        .arg(target_dir)
-        .arg("-S")
-        .arg(".")
-        .arg("-GNinja")
-        .arg(format!("-DCMAKE_BUILD_TYPE={}",build_type));
-
-    dump_command(&mut cmd);
-}
-
-fn run_ninja(target_dir: &str){
-    //let mut cmd = Command::new("ninja");
-    //cmd.current_dir(target_dir);
-    println!("INFO: executing command:");
-    println!("  cmake --build {target_dir}");        
-    let mut cmd = Command::new("cmake");
-    cmd.arg("--build")
-        .arg(target_dir);
-
-    dump_command(&mut cmd);
-}
-
-#[allow(dead_code)]
-fn run_make(target_dir: &str){
-    let mut cmd = Command::new("cmake");
-    cmd.arg("--build");
-    cmd.arg("-j`nproc`");
-    cmd.current_dir(target_dir);
-
-    dump_command(&mut cmd);
-}
-

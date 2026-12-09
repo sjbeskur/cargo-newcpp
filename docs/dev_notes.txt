@@ -1,4 +1,50 @@
+Developing cargo-newcpp
+======================
 
-cargo login <username>
+Run recipes from the repository root with Just, Cargo, CMake 3.16 or later,
+Ninja, and C99 and C++17 compilers installed.
 
-cargo publish
+    just
+    just check
+
+The check recipe runs the formatting check, Clippy, and the test suite.
+
+The integration tests run the Cargo subcommands in temporary directories.
+They block remote Git fetches and exercise the offline scaffolds, matching
+debug and release profiles, and the C and Rust FFI examples. The generated
+Rust example runs on native Linux.
+
+To make the checkout's tools available on your PATH, install them locally.
+
+    just install
+
+To exercise the binaries from the checkout in one shell, build and add the
+build directory to that shell's PATH.
+
+    just build
+    export PATH="$PWD/target/debug:$PATH"
+
+Publishing to crates.io
+=======================
+
+Prepare the release in Cargo.toml and CHANGELOG.rst. Run cargo check to update
+the package version in Cargo.lock, then run the checks above. Verify the
+license expression and include both license files.
+
+From the clean release commit, inspect the package and run the dry run.
+
+    just package-list
+    just publish-dry-run
+
+The package should contain the executable, library, test and FFI templates,
+the README and changelog, LICENSE, and LICENSE-APACHE.
+
+Authenticate with a crates.io token scoped to publish updates to cargo-newcpp.
+Enter the token when Cargo prompts for it.
+
+    cargo login --registry crates-io
+
+Upload the release and wait for Cargo to confirm the version is available
+in the registry.
+
+    just publish

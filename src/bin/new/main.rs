@@ -1,30 +1,39 @@
-use std::process::Command;
+use cargo_newcpp::command_helper::{cargo_args, run_command};
+use cargo_newcpp::{CPPProjectScafolding, TestScaffold};
+use clap::Parser;
+use color_print::cprintln;
+use std::io;
+use std::process::{Command, Stdio};
 
-use cargo_newcpp::*;
-use cli::ProjectType;
-use color_print::*;
 mod cli;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-
-    let args = cli::parse_args();
-    let islib = args.project_type == ProjectType::Lib;
-
-    let proj = if islib {"library"} else{"application"};
-
-    cprintln!("   <green,bold>Creating</green,bold> binary C++ ({}) `{}` package", proj, &args.project_name);
-    let scaffold = CPPProjectScafolding::new(&args.project_name, islib);
+    let args = cli::Cli::parse_from(cargo_args("newcpp"));
+    let (scaffold, kind) = if args.ffi {
+        (CPPProjectScafolding::ffi(&args.destination), "FFI shim")
+    } else {
+        let scaffold = CPPProjectScafolding::new(&args.destination, args.lib)
+            .with_tests(args.tests.or(args.gtest.then_some(TestScaffold::Gtest)));
+        (scaffold, if args.lib { "library" } else { "application" })
+    };
     scaffold.generate_project_scafolding()?;
-    run_git_init(&args.project_name);
+
+    cprintln!(
+        "   <green,bold>Created</green,bold> C++ {kind} `{}`",
+        args.destination.display()
+    );
+
+    let mut git = Command::new("git");
+    git.arg("init")
+        .current_dir(&args.destination)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    match run_command(&mut git) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => eprintln!("warning: {error}"),
+        Ok(status) if !status.success() => eprintln!("warning: git init failed ({status})"),
+        Ok(_) => {}
+    }
 
     Ok(())
-}
-
-// happy path 
-fn run_git_init(target_dir: &str){
-    let mut cmd = Command::new("git");
-    cmd.current_dir(target_dir);
-    cmd.arg("init");
-    command_helper::run_command(&mut cmd); 
-    //command_helper::dump_command(cmd);
 }

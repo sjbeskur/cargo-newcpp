@@ -1,0 +1,74 @@
+# {{project_name}}
+
+This project wraps a C++ counter library behind a C ABI. The C example and
+the Rust example both create a handle, update it, check error handling, and
+destroy it.
+
+| Path | Purpose |
+| --- | --- |
+| `include/{{prefix}}.h` | Public C interface and handle ownership contract. |
+| `src/{{prefix}}.cpp` | C++ implementation of the shim. |
+| `upstream/` | Separate example C++ library linked into the shim. |
+| `tests/ffi_smoke.c` | C client registered with CTest. |
+| `examples/rust/` | Raw Rust declarations, link setup, and tests. |
+
+## Build and test
+
+Use CMake 3.16 or later with C99 and C++17 compilers. The Cargo commands also
+require Ninja. The Rust example targets native Linux builds and uses
+handwritten bindings.
+
+```sh
+cargo buildcpp
+cargo testcpp
+cargo test --offline --manifest-path examples/rust/Cargo.toml
+```
+
+For a release build, pass `--release` to all three commands so they use the
+same build profile. `cargo testcpp` runs the C smoke test. The last command
+builds and runs the Rust tests against the shared library.
+
+### Plain CMake on Linux
+
+```sh
+cmake -S . -B build
+cmake --build build
+(cd build && ctest --output-on-failure)
+SHIM_LIB_DIR="$PWD/build" cargo test --offline --manifest-path examples/rust/Cargo.toml
+```
+
+`SHIM_LIB_DIR` is an absolute path to the directory containing
+`lib{{prefix}}.so`. The Rust build script stages this shared library for
+the example. Any shared upstream dependencies must also be visible to the
+system loader. For multi-config generators, point it at the appropriate
+configuration directory.
+
+## Wrap your own library
+
+1. Replace `add_subdirectory(upstream)` in `CMakeLists.txt` with discovery for
+   your dependency. For a library that exports a CMake package, use
+   `find_package(Foo CONFIG REQUIRED)` and replace `Example::Counter` in
+   `target_link_libraries` with the package's imported target.
+   Set `CMAKE_PREFIX_PATH` to the installation prefix when CMake needs help
+   finding that package.
+2. Include that library's headers in `src/{{prefix}}.cpp` and implement the
+   operations you want in `include/{{prefix}}.h`. Give each allocation a
+   matching release function with nonthrowing cleanup. Catch C++ exceptions
+   in the shim and return a documented status to the caller.
+3. Update the declarations in `examples/rust/src/lib.rs` when the header changes.
+4. Extend the tests to cover your API's error paths and ownership rules.
+   Document pointer validity, borrowing lifetimes, thread access, and the
+   encoding and lengths of any strings or buffers you expose.
+
+## Generate bindings with bindgen
+
+If you have `bindgen` and libclang installed, generate raw bindings into a
+separate file and use them to replace the handwritten declarations.
+
+```sh
+bindgen include/{{prefix}}.h \
+  --allowlist-function '{{prefix}}_.*' \
+  --allowlist-type '{{prefix}}_.*' \
+  --allowlist-var '{{prefix_upper}}_.*' \
+  -o examples/rust/src/bindings.rs
+```
