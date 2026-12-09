@@ -1,51 +1,57 @@
-use std::process::{Command, Stdio};
-use std::io::{BufRead, BufReader};
+use clap::Args;
+use std::ffi::OsString;
+use std::io;
+use std::process::{Command, ExitCode, ExitStatus};
 
-pub fn dump_command(cmd: &mut Command){
-    cmd.stdout(Stdio::piped());  
-    let mut child = cmd.spawn().unwrap();  
-    let stdout = child.stdout.take().expect("Failed to get stdout");
+pub fn cargo_args(subcommand: &str) -> Vec<OsString> {
+    let mut args: Vec<_> = std::env::args_os().collect();
+    if args.get(1).is_some_and(|arg| arg == subcommand) {
+        args.remove(1);
+    }
+    args
+}
 
-    // Create a buffer reader to read the output line by line
-    let reader = BufReader::new(stdout);
+#[derive(Args)]
+pub struct BuildProfile {
+    /// Use the debug build directory (default)
+    #[arg(long, conflicts_with = "release")]
+    debug: bool,
 
-    // Read and print the output in real-time
-    for line in reader.lines() {
-        match line {
-            Ok(line) => println!("{}", line),
-            Err(e) => eprintln!("Error reading line: {}", e),
-        }
-    }    
+    /// Use the release build directory
+    #[arg(long)]
+    release: bool,
+}
 
-    // Wait for the command to finish and check if it was successful
-    let status = child.wait().unwrap();
-    if !status.success() {
-        println!("Command failed with exit code: {:?}", status.code());
+pub const BUILD_DIRECTORIES: [&str; 2] = ["target/debug", "target/release"];
+
+impl BuildProfile {
+    pub fn target_dir(&self) -> &'static str {
+        BUILD_DIRECTORIES[usize::from(self.release)]
+    }
+
+    pub fn cmake_build_type(&self) -> &'static str {
+        if self.release { "Release" } else { "Debug" }
     }
 }
 
-pub fn run_command(cmd: &mut Command){
-
-    cmd.stdout(Stdio::piped());  
-    cmd.stderr(Stdio::piped());  
-    let mut child = cmd.spawn().unwrap();  
-    // let stdout = child.stdout.take().expect("Failed to get stdout");
-    // let sterr = child.stderr.take().expect("Failed to get stderr");
-
-    // Wait for the command to finish and check if it was successful
-    let status = child.wait().unwrap();
-    if !status.success() {
-        println!("Command failed with exit code: {:?}", status.code());
-    }
+pub fn run_command(command: &mut Command) -> io::Result<ExitStatus> {
+    command.status().map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!(
+                "could not run {}: {error}",
+                command.get_program().to_string_lossy()
+            ),
+        )
+    })
 }
 
-/*
-    Ok(_) => println!("Was spawned :)"),
-    Err(e) => {
-        if let NotFound = e.kind() {
-            println!("`rustc` was not found! Check your PATH!")
-        } else {
-            println!("Some strange error occurred :(");
-        }
-    }, 
-*/
+pub use run_command as dump_command;
+
+pub fn exit_code(status: ExitStatus) -> ExitCode {
+    status
+        .code()
+        .and_then(|code| u8::try_from(code).ok())
+        .map(ExitCode::from)
+        .unwrap_or(ExitCode::FAILURE)
+}

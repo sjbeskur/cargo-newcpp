@@ -1,11 +1,32 @@
-# {{project_name}} 
+# {{project_name}}
 
-## TL;DR
+Build with CMake 3.16 or later and a C++17 compiler.
 
-## Prerequisites
+```sh
+cmake -S . -B build
+cmake --build build
+{{#unless is_library}}
+./build/bin/{{project_name}}
+{{/unless}}
+```
+{{#unless is_library}}
 
-## Configuration
+With a multi-config generator, look for the executable under `build/bin/Debug`.
+{{/unless}}
 
-## Build Instructions
+With cargo-newcpp and Ninja installed, run `cargo buildcpp` to build under
+`target/debug` or `cargo buildcpp --release` to build under `target/release`.
+{{#if with_gtest}}
 
-## Build Instructions
+## Run the tests
+
+```sh
+(cd build && ctest --output-on-failure)
+```
+
+For a multi-config build, pass `-C Debug` to CTest. For a Cargo build, run
+`cargo gtest` or `cargo gtest --release` to match the build profile.
+
+CMake uses an installed GoogleTest when available and otherwise downloads the
+pinned version. To build without tests, configure with `-DBUILD_TESTING=OFF`.
+{{/if}}

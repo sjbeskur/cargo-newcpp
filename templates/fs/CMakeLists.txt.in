@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.16)
+project({{project_name}} VERSION 0.1.0 LANGUAGES CXX)
+
+{{#if has_library}}
+add_library(${PROJECT_NAME}_lib STATIC src/greeting.cpp)
+target_include_directories(${PROJECT_NAME}_lib PUBLIC include)
+target_compile_features(${PROJECT_NAME}_lib PUBLIC cxx_std_17)
+{{#if is_library}}
+set_target_properties(${PROJECT_NAME}_lib PROPERTIES OUTPUT_NAME "${PROJECT_NAME}")
+{{/if}}
+{{/if}}
+{{#unless is_library}}
+add_executable(${PROJECT_NAME}_app src/main.cpp)
+target_compile_features(${PROJECT_NAME}_app PRIVATE cxx_std_17)
+set_target_properties(${PROJECT_NAME}_app PROPERTIES
+    OUTPUT_NAME "${PROJECT_NAME}"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+{{#if with_gtest}}
+target_link_libraries(${PROJECT_NAME}_app PRIVATE ${PROJECT_NAME}_lib)
+{{/if}}
+{{/unless}}
+{{#if with_gtest}}
+
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
+{{/if}}

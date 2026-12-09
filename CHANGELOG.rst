@@ -2,6 +2,12 @@
 Changelog
 =========
 
+Version 0.8.0
+=============
+- Generate dependency-free C++17 executables and static libraries by default. Add GoogleTest with ``--gtest``.
+- Reject existing scaffold destinations and report file and subprocess failures.
+- Restrict cleanup to this project's CMake build directories.
+
 Version 0.7.1
 ===========
 - Updated to 2024 edition
