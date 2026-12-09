@@ -1,10 +1,10 @@
 #include <iostream>
-{{#if with_gtest}}
+{{#if has_library}}
 #include "greeting.hpp"
 {{/if}}
 
 int main() {
-{{#if with_gtest}}
+{{#if has_library}}
     std::cout << greeting("C++") << '\n';
 {{else}}
     std::cout << "Hello, C++!\n";

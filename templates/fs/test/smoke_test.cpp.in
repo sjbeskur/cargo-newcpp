@@ -1,0 +1,13 @@
+#include <cstdlib>
+#include <iostream>
+
+#include "greeting.hpp"
+
+int main() {
+    const auto actual = greeting("C++");
+    if (actual != "Hello, C++!") {
+        std::cerr << "Expected 'Hello, C++!', got '" << actual << "'\n";
+        return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
+}

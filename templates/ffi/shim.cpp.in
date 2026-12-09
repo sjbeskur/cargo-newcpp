@@ -1,0 +1,48 @@
+#include "{{prefix}}.h"
+
+#include <stdexcept>
+#include <type_traits>
+
+#include "counter.hpp"
+
+struct {{prefix}}_counter {
+    example::Counter counter;
+};
+
+static_assert(std::is_nothrow_destructible_v<{{prefix}}_counter>,
+              "FFI handle cleanup must be nonthrowing");
+
+extern "C" {{prefix}}_status {{prefix}}_create(int32_t initial, {{prefix}}_counter **out) {
+    if (out == nullptr) {
+        return {{prefix_upper}}_INVALID_ARGUMENT;
+    }
+
+    *out = nullptr;
+    try {
+        *out = new {{prefix}}_counter{example::Counter(initial)};
+        return {{prefix_upper}}_OK;
+    } catch (const std::invalid_argument &) {
+        return {{prefix_upper}}_INVALID_ARGUMENT;
+    } catch (...) {
+        return {{prefix_upper}}_INTERNAL_ERROR;
+    }
+}
+
+extern "C" {{prefix}}_status {{prefix}}_add({{prefix}}_counter *counter, int32_t amount, int32_t *out) {
+    if (counter == nullptr || out == nullptr) {
+        return {{prefix_upper}}_INVALID_ARGUMENT;
+    }
+
+    try {
+        *out = counter->counter.add(amount);
+        return {{prefix_upper}}_OK;
+    } catch (const std::out_of_range &) {
+        return {{prefix_upper}}_OUT_OF_RANGE;
+    } catch (...) {
+        return {{prefix_upper}}_INTERNAL_ERROR;
+    }
+}
+
+extern "C" void {{prefix}}_destroy({{prefix}}_counter *counter) {
+    delete counter;
+}

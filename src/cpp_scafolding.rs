@@ -1,3 +1,5 @@
+use crate::ffi_scaffold;
+use clap::ValueEnum;
 use handlebars::Handlebars;
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -7,23 +9,56 @@ use std::path::{Path, PathBuf};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum TestScaffold {
+    /// A dependency-free CTest smoke test
+    Smoke,
+    /// A GoogleTest unit test
+    Gtest,
+    /// A Catch2 unit test
+    Catch2,
+}
+
 pub struct CPPProjectScafolding {
     destination: PathBuf,
-    is_library: bool,
-    with_gtest: bool,
+    kind: ProjectKind,
+    tests: Option<TestScaffold>,
+}
+
+#[derive(PartialEq, Eq)]
+enum ProjectKind {
+    Application,
+    Library,
+    Ffi,
 }
 
 impl CPPProjectScafolding {
     pub fn new(destination: impl AsRef<Path>, is_library: bool) -> Self {
         Self {
             destination: destination.as_ref().to_owned(),
-            is_library,
-            with_gtest: false,
+            kind: if is_library {
+                ProjectKind::Library
+            } else {
+                ProjectKind::Application
+            },
+            tests: None,
         }
     }
 
-    pub fn with_gtest(mut self, enabled: bool) -> Self {
-        self.with_gtest = enabled;
+    pub fn ffi(destination: impl AsRef<Path>) -> Self {
+        Self {
+            destination: destination.as_ref().to_owned(),
+            kind: ProjectKind::Ffi,
+            tests: None,
+        }
+    }
+
+    pub fn with_gtest(self, enabled: bool) -> Self {
+        self.with_tests(enabled.then_some(TestScaffold::Gtest))
+    }
+
+    pub fn with_tests(mut self, tests: Option<TestScaffold>) -> Self {
+        self.tests = tests;
         self
     }
 
@@ -44,12 +79,32 @@ impl CPPProjectScafolding {
             })
             .ok_or("project name must start with a letter, digit, or underscore and use only ASCII letters, digits, hyphens, underscores, or periods")?;
 
+        if self.kind == ProjectKind::Ffi {
+            if self.tests.is_some() {
+                return Err("the FFI scaffold includes its own smoke tests".into());
+            }
+            let files = ffi_scaffold::render(name)?;
+            return self.write_files(
+                new_destination,
+                ffi_scaffold::DIRECTORIES,
+                files
+                    .iter()
+                    .map(|(path, contents)| (path.as_str(), contents.as_str())),
+            );
+        }
+
+        let is_library = self.kind == ProjectKind::Library;
+        let with_gtest = self.tests == Some(TestScaffold::Gtest);
+        let with_catch2 = self.tests == Some(TestScaffold::Catch2);
+        let has_library = is_library || with_gtest || with_catch2;
         let templates = Handlebars::new();
         let data = BTreeMap::from([
             ("project_name", handlebars::JsonValue::from(name)),
-            ("has_library", (self.is_library || self.with_gtest).into()),
-            ("is_library", self.is_library.into()),
-            ("with_gtest", self.with_gtest.into()),
+            ("has_library", has_library.into()),
+            ("is_library", is_library.into()),
+            ("has_tests", self.tests.is_some().into()),
+            ("with_gtest", with_gtest.into()),
+            ("with_catch2", with_catch2.into()),
         ]);
         let cmake =
             templates.render_template(include_str!("../templates/fs/CMakeLists.txt.in"), &data)?;
@@ -64,10 +119,10 @@ impl CPPProjectScafolding {
             (".gitignore", include_str!("../templates/fs/gitignore.in")),
         ];
         let mut directories = vec!["src"];
-        if !self.is_library {
+        if !is_library {
             files.push(("src/main.cpp", main.as_str()));
         }
-        if self.is_library || self.with_gtest {
+        if has_library {
             directories.push("include");
             files.extend([
                 (
@@ -80,20 +135,50 @@ impl CPPProjectScafolding {
                 ),
             ]);
         }
-        if self.with_gtest {
+        if let Some(tests) = self.tests {
             directories.push("tests");
-            files.extend([
-                (
-                    "tests/CMakeLists.txt",
+            let (cmake, test_file) = match tests {
+                TestScaffold::Gtest => (
                     include_str!("../templates/fs/test/CMakeGTest.make.in"),
+                    (
+                        "tests/example_test.cpp",
+                        include_str!("../templates/fs/test/example_test.cpp.in"),
+                    ),
                 ),
-                (
-                    "tests/example_test.cpp",
-                    include_str!("../templates/fs/test/example_test.cpp.in"),
+                TestScaffold::Catch2 => (
+                    include_str!("../templates/fs/test/catch2.cmake"),
+                    (
+                        "tests/example_test.cpp",
+                        include_str!("../templates/fs/test/catch2_test.cpp.in"),
+                    ),
                 ),
-            ]);
+                TestScaffold::Smoke if is_library => (
+                    include_str!("../templates/fs/test/smoke-library.cmake"),
+                    (
+                        "tests/smoke_test.cpp",
+                        include_str!("../templates/fs/test/smoke_test.cpp.in"),
+                    ),
+                ),
+                TestScaffold::Smoke => (
+                    include_str!("../templates/fs/test/smoke-app.cmake"),
+                    (
+                        "tests/check_output.cmake",
+                        include_str!("../templates/fs/test/check_output.cmake"),
+                    ),
+                ),
+            };
+            files.extend([("tests/CMakeLists.txt", cmake), test_file]);
         }
 
+        self.write_files(new_destination, &directories, files)
+    }
+
+    fn write_files<'a>(
+        &self,
+        new_destination: bool,
+        directories: &[&str],
+        files: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Result<()> {
         let mut created_dirs = Vec::new();
         let mut created_files = Vec::new();
         if new_destination {

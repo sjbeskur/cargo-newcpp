@@ -15,11 +15,11 @@ target_compile_features(${PROJECT_NAME}_app PRIVATE cxx_std_17)
 set_target_properties(${PROJECT_NAME}_app PROPERTIES
     OUTPUT_NAME "${PROJECT_NAME}"
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
-{{#if with_gtest}}
+{{#if has_library}}
 target_link_libraries(${PROJECT_NAME}_app PRIVATE ${PROJECT_NAME}_lib)
 {{/if}}
 {{/unless}}
-{{#if with_gtest}}
+{{#if has_tests}}
 
 include(CTest)
 if(BUILD_TESTING)

@@ -39,11 +39,16 @@ name = "cargo-gtest"
 path = "src/bin/gtest/main.rs"
 required-features = ["gtest"]
 
+[[bin]]
+name = "cargo-testcpp"
+path = "src/bin/testcpp/main.rs"
+required-features = ["testcpp"]
 
 [features]
-default = ["new", "build", "gtest", "clean"]
+default = ["new", "build", "gtest", "clean", "testcpp"]
 new = []
 build = []
 gtest = []
 clean = []
+testcpp = []
 #cli = ["clap"]

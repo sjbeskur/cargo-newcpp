@@ -108,6 +108,14 @@ fn new_rejects_existing_destinations_and_unknown_arguments() {
     assert!(!workspace.0.join("--help").exists());
     failure(workspace.cargo(&["newcpp", "typo", "--unknown"]));
     assert!(!workspace.0.join("typo").exists());
+    failure(workspace.cargo(&["newcpp", "invalid", "--tests", "unknown"]));
+    failure(workspace.cargo(&["newcpp", "conflict", "--tests", "smoke", "--gtest"]));
+    failure(workspace.cargo(&["newcpp", "ffi-conflict", "--ffi", "--lib"]));
+    failure(workspace.cargo(&["newcpp", "ffi-conflict", "--ffi", "--tests", "smoke"]));
+    failure(workspace.cargo(&["newcpp", "ffi-conflict", "--ffi", "--gtest"]));
+    assert!(!workspace.0.join("invalid").exists());
+    assert!(!workspace.0.join("conflict").exists());
+    assert!(!workspace.0.join("ffi-conflict").exists());
 }
 
 #[test]
@@ -174,11 +182,19 @@ fn generates_and_builds_a_minimal_library() {
 }
 
 #[test]
-fn an_opt_in_gtest_scaffold_can_build_with_testing_disabled() {
-    let workspace = Workspace::new("optional-gtest");
+fn framework_scaffolds_can_build_with_testing_disabled() {
+    let workspace = Workspace::new("optional-frameworks");
     for (project_name, args) in [
-        ("app", vec!["newcpp", "app", "--gtest"]),
-        ("lib", vec!["newcpp", "lib", "--gtest", "--lib"]),
+        ("gtest-app", vec!["newcpp", "gtest-app", "--gtest"]),
+        (
+            "gtest-lib",
+            vec!["newcpp", "gtest-lib", "--tests", "gtest", "--lib"],
+        ),
+        ("catch-app", vec!["newcpp", "catch-app", "--tests=catch2"]),
+        (
+            "catch-lib",
+            vec!["newcpp", "catch-lib", "--tests", "catch2", "--lib"],
+        ),
     ] {
         success(workspace.cargo(&args));
         let project = workspace.0.join(project_name);
@@ -197,6 +213,72 @@ fn an_opt_in_gtest_scaffold_can_build_with_testing_disabled() {
             ],
         ));
         success(cmake(&project, &["--build", "build"]));
+        assert!(!project.join("build/CTestTestfile.cmake").exists());
+    }
+}
+
+#[cfg(feature = "testcpp")]
+#[test]
+fn app_smoke_test_runs_offline_and_detects_wrong_output() {
+    let workspace = Workspace::new("smoke app");
+    success(workspace.cargo(&["newcpp", "app", "--tests", "smoke"]));
+    let project = workspace.0.join("app");
+    assert!(success(cargo(&project, &["testcpp", "--help"])).contains("Usage: cargo testcpp"));
+
+    success(cargo(&project, &["buildcpp"]));
+    assert!(success(cargo(&project, &["testcpp"])).contains("app.smoke"));
+
+    workspace.write(
+        "app/src/main.cpp",
+        "#include <iostream>\nint main() { std::cout << \"Unexpected greeting\\n\"; }\n",
+    );
+    success(cargo(&project, &["buildcpp"]));
+    assert!(failure(cargo(&project, &["testcpp"])).contains("Unexpected greeting"));
+}
+
+#[cfg(feature = "testcpp")]
+#[test]
+fn library_smoke_test_runs_offline_in_release() {
+    let workspace = Workspace::new("smoke-lib");
+    success(workspace.cargo(&["newcpp", "lib", "--lib", "--tests", "smoke"]));
+    let project = workspace.0.join("lib");
+
+    success(cargo(&project, &["buildcpp", "--release"]));
+    assert!(success(cargo(&project, &["testcpp", "--release"])).contains("lib.smoke"));
+}
+
+#[cfg(feature = "testcpp")]
+#[test]
+fn ffi_scaffold_builds_and_tests_offline() {
+    let workspace = Workspace::new("ffi example");
+    let name = "9ffi-test.v1";
+    success(workspace.cargo(&["newcpp", name, "--ffi"]));
+    let project = workspace.0.join(name);
+    assert!(project.join("include/shim_9ffi_test_v1.h").is_file());
+    assert!(project.join("upstream/CMakeLists.txt").is_file());
+
+    for profile in [None, Some("--release")] {
+        let mut build_args = vec!["buildcpp"];
+        build_args.extend(profile);
+        success(cargo(&project, &build_args));
+
+        let mut c_test_args = vec!["testcpp"];
+        c_test_args.extend(profile);
+        assert!(success(cargo(&project, &c_test_args)).contains("9ffi-test.v1.ffi-c"));
+
+        #[cfg(target_os = "linux")]
+        {
+            let mut rust_test_args = vec![
+                "test",
+                "--offline",
+                "--manifest-path",
+                "examples/rust/Cargo.toml",
+            ];
+            rust_test_args.extend(profile);
+            let output = success(cargo(&project, &rust_test_args));
+            assert!(output.contains("counter_lifecycle"));
+            assert!(output.contains("rejects_invalid_initial_value"));
+        }
     }
 }
 

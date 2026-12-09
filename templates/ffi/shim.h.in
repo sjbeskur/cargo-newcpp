@@ -1,0 +1,53 @@
+#ifndef {{prefix_upper}}_H
+#define {{prefix_upper}}_H
+
+#include <stdint.h>
+
+#if defined(_WIN32)
+#  if defined({{prefix_upper}}_BUILD)
+#    define {{prefix_upper}}_API __declspec(dllexport)
+#  else
+#    define {{prefix_upper}}_API __declspec(dllimport)
+#  endif
+#elif defined(__GNUC__) || defined(__clang__)
+#  define {{prefix_upper}}_API __attribute__((visibility("default")))
+#else
+#  define {{prefix_upper}}_API
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {{prefix}}_counter {{prefix}}_counter;
+typedef int32_t {{prefix}}_status;
+
+enum {{prefix}}_status_code {
+    {{prefix_upper}}_OK = 0,
+    {{prefix_upper}}_INVALID_ARGUMENT = 1,
+    {{prefix_upper}}_OUT_OF_RANGE = 2,
+    {{prefix_upper}}_INTERNAL_ERROR = 3,
+};
+
+/*
+ * out must point to writable storage. Destroy any existing handle before reusing it.
+ * On success, *out owns a handle that must be destroyed by this API.
+ * On failure, *out is NULL if out is non-NULL. initial must be nonnegative.
+ */
+{{prefix_upper}}_API {{prefix}}_status {{prefix}}_create(int32_t initial, {{prefix}}_counter **out);
+
+/*
+ * counter must be a live handle. The caller must serialize access to it.
+ * out must point to writable storage and is updated only on success.
+ * The new value must be between zero and INT32_MAX.
+ */
+{{prefix_upper}}_API {{prefix}}_status {{prefix}}_add({{prefix}}_counter *counter, int32_t amount, int32_t *out);
+
+/* Destroy a live handle once. NULL is accepted. */
+{{prefix_upper}}_API void {{prefix}}_destroy({{prefix}}_counter *counter);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

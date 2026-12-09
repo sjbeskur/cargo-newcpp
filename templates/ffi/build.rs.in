@@ -1,0 +1,33 @@
+use std::env;
+use std::fs;
+use std::path::PathBuf;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if env::var("CARGO_CFG_TARGET_OS")?.as_str() != "linux"
+        || env::var("HOST")? != env::var("TARGET")?
+    {
+        return Err("the Rust example expects a native Linux build".into());
+    }
+
+    let profile = env::var("PROFILE")?;
+    let manifest_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    let native_dir = env::var_os("SHIM_LIB_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| manifest_dir.join("../../target").join(&profile));
+    let shim = native_dir.join("lib{{prefix}}.so");
+    let out_dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+
+    println!("cargo:rerun-if-env-changed=SHIM_LIB_DIR");
+    println!("cargo:rerun-if-changed={}", shim.display());
+
+    // Cargo adds link search paths within OUT_DIR to the runtime search path for tests.
+    fs::copy(&shim, out_dir.join("lib{{prefix}}.so")).map_err(|error| {
+        format!(
+            "could not copy {} ({error}). Build the shim with the matching cargo buildcpp profile or set SHIM_LIB_DIR",
+            shim.display()
+        )
+    })?;
+    println!("cargo:rustc-link-search=native={}", out_dir.display());
+    println!("cargo:rustc-link-lib=dylib={{prefix}}");
+    Ok(())
+}

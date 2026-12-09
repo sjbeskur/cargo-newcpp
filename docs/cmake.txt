@@ -1,0 +1,78 @@
+CMake in generated projects
+===========================
+
+Run CMake from the root of a project created by cargo newcpp.
+
+    cmake -S . -B build
+    cmake --build build
+
+For a project generated with tests, run CTest from the build directory.
+
+    (cd build && ctest --output-on-failure)
+
+For a multi-config generator, pass --config Debug to cmake --build and
+-C Debug to CTest. To select Release with a single-config generator such as
+Ninja, configure with -DCMAKE_BUILD_TYPE=Release.
+
+The Cargo shortcuts select Ninja and use target/debug or target/release.
+Pass --release to both cargo buildcpp and cargo testcpp to use the latter.
+
+
+Generated targets
+-----------------
+
+The executable target is <project>_app. Its output is named after the
+project and placed in bin/ inside the build directory. Multi-config
+generators add a configuration subdirectory such as bin/Debug.
+
+A --lib project provides the <project>_lib static target and exposes
+its include/ directory to consumers. To link it to another target in
+the same CMake build, add a line like this to your CMakeLists.txt.
+
+    target_link_libraries(my_app PRIVATE greetings_lib)
+
+C++17 requirements and include directories are attached to the targets.
+
+
+Tests
+-----
+
+Scaffolds with tests use include(CTest) and the standard BUILD_TESTING
+option to decide whether to configure tests/. To build the project without
+its tests, configure and build a separate directory.
+
+    cmake -S . -B build-app -DBUILD_TESTING=OFF
+    cmake --build build-app
+
+The smoke scaffold uses CTest with a CMake output check for an executable
+or a small C++ test program for a library. It builds offline.
+
+The framework scaffolds look for installed CMake packages. If the package
+is unavailable, they fetch pinned versions through FetchContent.
+Catch2 uses v3.16.1 and registers the executable with CTest. GoogleTest uses
+v1.15.2 and discovers individual test cases with gtest_discover_tests.
+
+Point CMAKE_PREFIX_PATH at an installed framework's prefix when its CMake
+package lives outside the standard search paths.
+
+
+C ABI shim
+----------
+
+The --ffi scaffold builds the separate Example::Counter target from upstream/
+and links it privately into the <project>_shim shared target. The client
+header exposes the C ABI from include/. The C smoke test links to the shim
+and is registered with CTest.
+
+For an installed CMake package, replace add_subdirectory(upstream) with a
+find_package call. Then change the linked target and adapt the private C++
+implementation to call that library.
+
+On native Linux, point the Rust example at a plain CMake build by setting
+SHIM_LIB_DIR to the directory with the shared library. For counter-shim,
+after the commands at the top of this guide, run:
+
+    SHIM_LIB_DIR="$PWD/build" cargo test --offline --manifest-path examples/rust/Cargo.toml
+
+If the shim depends on additional shared libraries, make those libraries
+available to the system loader when running the tests.

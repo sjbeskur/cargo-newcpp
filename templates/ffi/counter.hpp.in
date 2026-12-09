@@ -1,0 +1,17 @@
+#ifndef EXAMPLE_COUNTER_HPP
+#define EXAMPLE_COUNTER_HPP
+
+#include <cstdint>
+
+namespace example {
+class Counter {
+public:
+    explicit Counter(std::int32_t initial);
+    std::int32_t add(std::int32_t amount);
+
+private:
+    std::int32_t value_;
+};
+}
+
+#endif

@@ -1,3 +1,4 @@
+use cargo_newcpp::TestScaffold;
 use clap::Parser;
 use std::path::PathBuf;
 
@@ -11,7 +12,15 @@ pub struct Cli {
     #[arg(long)]
     pub lib: bool,
 
-    /// Include an example GoogleTest suite
+    /// Generate a C ABI shim with C and Rust examples
+    #[arg(long, conflicts_with_all = ["lib", "tests", "gtest"])]
+    pub ffi: bool,
+
+    /// Include an example test suite
+    #[arg(long, value_enum, conflicts_with = "gtest")]
+    pub tests: Option<TestScaffold>,
+
+    /// Shortcut for --tests gtest
     #[arg(long)]
     pub gtest: bool,
 }

@@ -1,0 +1,63 @@
+//! Raw bindings for the example counter shim. See the C header for the ownership contract.
+
+use std::marker::{PhantomData, PhantomPinned};
+
+#[repr(C)]
+pub struct Counter {
+    _private: [u8; 0],
+    _marker: PhantomData<(*mut u8, PhantomPinned)>,
+}
+
+pub const OK: i32 = 0;
+pub const INVALID_ARGUMENT: i32 = 1;
+pub const OUT_OF_RANGE: i32 = 2;
+pub const INTERNAL_ERROR: i32 = 3;
+
+unsafe extern "C" {
+    pub fn {{prefix}}_create(initial: i32, out: *mut *mut Counter) -> i32;
+    pub fn {{prefix}}_add(counter: *mut Counter, amount: i32, out: *mut i32) -> i32;
+    pub fn {{prefix}}_destroy(counter: *mut Counter);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ptr;
+
+    #[test]
+    fn counter_lifecycle() {
+        let mut counter = ptr::null_mut();
+        // SAFETY: counter is writable and the returned handle is owned by this test.
+        let status = unsafe { {{prefix}}_create(10, &mut counter) };
+        assert_eq!(status, OK);
+        assert!(!counter.is_null());
+
+        let mut value = 0;
+        // SAFETY: the handle is live, this test has exclusive access, and value is writable.
+        let (added, outside_range, after_error, added_again) = unsafe {
+            let status = {{prefix}}_add(counter, 5, &mut value);
+            let added = (status, value);
+            let outside_range = {{prefix}}_add(counter, -20, &mut value);
+            let after_error = value;
+            let status = {{prefix}}_add(counter, 1, &mut value);
+            let added_again = (status, value);
+            {{prefix}}_destroy(counter);
+            (added, outside_range, after_error, added_again)
+        };
+        assert_eq!(added, (OK, 15));
+        assert_eq!(outside_range, OUT_OF_RANGE);
+        assert_eq!(after_error, 15);
+        assert_eq!(added_again, (OK, 16));
+    }
+
+    #[test]
+    fn rejects_invalid_initial_value() {
+        let mut counter = ptr::null_mut();
+        // SAFETY: counter is writable and may be passed to destroy whether it is live or null.
+        let status = unsafe { {{prefix}}_create(-1, &mut counter) };
+        let returned_null = counter.is_null();
+        unsafe { {{prefix}}_destroy(counter) };
+        assert_eq!(status, INVALID_ARGUMENT);
+        assert!(returned_null);
+    }
+}

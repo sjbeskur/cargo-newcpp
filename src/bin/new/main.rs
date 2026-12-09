@@ -1,5 +1,5 @@
-use cargo_newcpp::CPPProjectScafolding;
 use cargo_newcpp::command_helper::{cargo_args, run_command};
+use cargo_newcpp::{CPPProjectScafolding, TestScaffold};
 use clap::Parser;
 use color_print::cprintln;
 use std::io;
@@ -9,11 +9,15 @@ mod cli;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = cli::Cli::parse_from(cargo_args("newcpp"));
-    CPPProjectScafolding::new(&args.destination, args.lib)
-        .with_gtest(args.gtest)
-        .generate_project_scafolding()?;
+    let (scaffold, kind) = if args.ffi {
+        (CPPProjectScafolding::ffi(&args.destination), "FFI shim")
+    } else {
+        let scaffold = CPPProjectScafolding::new(&args.destination, args.lib)
+            .with_tests(args.tests.or(args.gtest.then_some(TestScaffold::Gtest)));
+        (scaffold, if args.lib { "library" } else { "application" })
+    };
+    scaffold.generate_project_scafolding()?;
 
-    let kind = if args.lib { "library" } else { "application" };
     cprintln!(
         "   <green,bold>Created</green,bold> C++ {kind} `{}`",
         args.destination.display()
